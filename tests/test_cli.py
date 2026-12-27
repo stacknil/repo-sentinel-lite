@@ -1149,6 +1149,109 @@ def test_baseline_audit_rejects_unknown_allowlist_key(
     assert str(tmp_path) not in captured.err
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("--write-baseline", "--output"),
+        ("--prune-baseline", "--output"),
+        ("--update-baseline", "--output"),
+        ("--write-baseline", "--update-baseline"),
+    ],
+)
+def test_scan_rejects_shared_destination_before_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], first: str, second: str
+) -> None:
+    baseline = tmp_path / "base.json"
+    assert main(["scan", "--write-baseline", str(baseline), str(tmp_path)]) == 0
+    capsys.readouterr()
+    dest = tmp_path / "result"
+    args = ["scan", "--baseline", str(baseline), "--format", "text"]
+
+    assert main([*args, first, str(dest), second, str(dest), str(tmp_path)]) == 2
+    captured = capsys.readouterr()
+    assert first in captured.err and second in captured.err
+    assert captured.out == ""
+    assert not dest.exists()
+
+
+@pytest.mark.parametrize("mode", ["disabled", "alternate", "absent"])
+def test_scan_reserves_default_baseline_even_when_not_loaded(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mode: str
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    default = root / ".reposentinel-baseline.json"
+    options = []
+    if mode != "absent":
+        assert main(["scan", "--write-baseline", str(default), str(root)]) == 0
+        original = default.read_bytes()
+        if mode == "alternate":
+            alternate = tmp_path / "alternate.json"
+            alternate.write_bytes(original)
+            options = ["--baseline", str(alternate)]
+        else:
+            options = ["--no-default-baseline"]
+    capsys.readouterr()
+
+    args = ["scan", *options, "--format", "text", "--output", str(default)]
+    assert main([*args, str(root)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--output" in captured.err and "default baseline" in captured.err
+    if mode == "absent":
+        assert not default.exists()
+    else:
+        assert default.read_bytes() == original
+    assert main(["scan", str(root)]) == 0
+
+
+def test_scan_preserves_default_baseline_when_output_aliases_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline = tmp_path / ".reposentinel-baseline.json"
+    assert main(["scan", "--write-baseline", str(baseline), str(tmp_path)]) == 0
+    original = baseline.read_bytes()
+    alias = tmp_path / "report.txt"
+    alias.hardlink_to(baseline)
+    capsys.readouterr()
+
+    assert main(["scan", "--output", str(alias), str(tmp_path)]) == 2
+    assert "--output" in capsys.readouterr().err
+    assert baseline.read_bytes() == original
+
+
+def test_scan_rechecks_aliases_visible_only_after_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline = tmp_path / "baseline.json"
+    output = tmp_path / "BASELINE.json"
+    samefile = Path.samefile
+
+    def case_insensitive_samefile(path: Path, other: Path) -> bool:
+        if path == output and other == baseline and baseline.exists():
+            return True
+        return samefile(path, other)
+
+    monkeypatch.setattr(Path, "samefile", case_insensitive_samefile)
+    args = ["scan", "--write-baseline", str(baseline), "--output", str(output)]
+    assert main([*args, "--format", "text", str(tmp_path)]) == 2
+    if baseline.exists():
+        assert "findings" in json.loads(baseline.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", ["base.json", ".reposentinel-baseline.json"])
+def test_scan_allows_in_place_refresh_with_separate_report(
+    tmp_path: Path, name: str
+) -> None:
+    baseline = str(tmp_path / name)
+    output = tmp_path / "report.json"
+    assert main(["scan", "--write-baseline", baseline, str(tmp_path)]) == 0
+    args = ["scan", "--baseline", baseline, "--update-baseline", baseline]
+    assert main([*args, "--output", str(output), str(tmp_path)]) == 0
+    assert output.is_file()
+    assert main(["baseline", "audit", "--baseline", baseline, str(tmp_path)]) == 0
+
+
 def test_scan_command_rejects_unwritable_output_path(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
