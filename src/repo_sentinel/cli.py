@@ -198,7 +198,7 @@ def _validate_destinations(args: argparse.Namespace, baseline: Path | None) -> N
         except FileNotFoundError:
             same = a.resolve() == b.resolve()
         if same:
-            raise ValueError(f"{left} and {right} must use different files")
+            raise FileExistsError(f"{left} and {right} must use different files")
 
 
 def _run_scan(args: argparse.Namespace) -> int:
@@ -223,7 +223,7 @@ def _run_scan(args: argparse.Namespace) -> int:
 
     try:
         _validate_destinations(args, baseline_path)
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError) as exc:
         print(f"Invalid scan destinations: {exc}", file=sys.stderr)
         return 2
 
@@ -252,7 +252,9 @@ def _run_scan(args: argparse.Namespace) -> int:
     if args.write_baseline is not None:
         try:
             write_baseline(args.write_baseline, report)
-        except OSError as exc:
+            # Case aliases on some volumes become visible only after creation.
+            _validate_destinations(args, baseline_path)
+        except (OSError, RuntimeError) as exc:
             print(
                 f"Failed to write baseline {args.write_baseline}: {exc}",
                 file=sys.stderr,
@@ -265,7 +267,8 @@ def _run_scan(args: argparse.Namespace) -> int:
             args.prune_baseline.write_text(
                 format_baseline(pruned_baseline), encoding="utf-8"
             )
-        except OSError as exc:
+            _validate_destinations(args, baseline_path)
+        except (OSError, RuntimeError) as exc:
             print(
                 f"Failed to write pruned baseline {args.prune_baseline}: {exc}",
                 file=sys.stderr,
@@ -278,7 +281,8 @@ def _run_scan(args: argparse.Namespace) -> int:
             args.update_baseline.write_text(
                 format_baseline(refreshed_baseline), encoding="utf-8"
             )
-        except OSError as exc:
+            _validate_destinations(args, baseline_path)
+        except (OSError, RuntimeError) as exc:
             print(
                 f"Failed to write updated baseline {args.update_baseline}: {exc}",
                 file=sys.stderr,

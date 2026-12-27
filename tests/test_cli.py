@@ -1189,6 +1189,25 @@ def test_scan_preserves_default_baseline_when_output_aliases_it(
     assert baseline.read_bytes() == original
 
 
+def test_scan_rechecks_aliases_visible_only_after_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline = tmp_path / "baseline.json"
+    output = tmp_path / "BASELINE.json"
+    samefile = Path.samefile
+
+    def case_insensitive_samefile(path: Path, other: Path) -> bool:
+        if path == output and other == baseline and baseline.exists():
+            return True
+        return samefile(path, other)
+
+    monkeypatch.setattr(Path, "samefile", case_insensitive_samefile)
+    args = ["scan", "--write-baseline", str(baseline), "--output", str(output)]
+    assert main([*args, "--format", "text", str(tmp_path)]) == 2
+    if baseline.exists():
+        assert "findings" in json.loads(baseline.read_text(encoding="utf-8"))
+
+
 def test_scan_allows_in_place_refresh_with_separate_report(tmp_path: Path) -> None:
     baseline = str(tmp_path / "base.json")
     output = tmp_path / "report.json"
