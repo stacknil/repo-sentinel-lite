@@ -180,7 +180,7 @@ def _resolve_default_baseline_path(target: Path) -> Path | None:
     return None
 
 
-def _validate_destinations(args: argparse.Namespace, baseline: Path | None) -> None:
+def _validate_destinations(args: argparse.Namespace) -> None:
     outputs = {
         "--output": args.output,
         "--write-baseline": args.write_baseline,
@@ -191,8 +191,7 @@ def _validate_destinations(args: argparse.Namespace, baseline: Path | None) -> N
     # Baseline maintenance can be in-place, but a report is not a baseline.
     default = Path(args.path) / DEFAULT_BASELINE_FILENAME
     pairs.append((("--output", args.output), ("default baseline", default)))
-    if baseline != default:
-        pairs.append((("--output", args.output), ("input baseline", baseline)))
+    pairs.append((("--output", args.output), ("input baseline", args.baseline)))
     for (left, a), (right, b) in pairs:
         if a is None or b is None:
             continue
@@ -225,7 +224,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        _validate_destinations(args, baseline_path)
+        _validate_destinations(args)
     except (OSError, RuntimeError) as exc:
         print(f"Invalid scan destinations: {exc}", file=sys.stderr)
         return 2
@@ -256,7 +255,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         try:
             write_baseline(args.write_baseline, report)
             # Case aliases on some volumes become visible only after creation.
-            _validate_destinations(args, baseline_path)
+            _validate_destinations(args)
         except (OSError, RuntimeError) as exc:
             print(
                 f"Failed to write baseline {args.write_baseline}: {exc}",
@@ -270,7 +269,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             args.prune_baseline.write_text(
                 format_baseline(pruned_baseline), encoding="utf-8"
             )
-            _validate_destinations(args, baseline_path)
+            _validate_destinations(args)
         except (OSError, RuntimeError) as exc:
             print(
                 f"Failed to write pruned baseline {args.prune_baseline}: {exc}",
@@ -284,7 +283,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             args.update_baseline.write_text(
                 format_baseline(refreshed_baseline), encoding="utf-8"
             )
-            _validate_destinations(args, baseline_path)
+            _validate_destinations(args)
         except (OSError, RuntimeError) as exc:
             print(
                 f"Failed to write updated baseline {args.update_baseline}: {exc}",
