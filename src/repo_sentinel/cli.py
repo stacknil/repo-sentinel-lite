@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from itertools import combinations
 from pathlib import Path
 
 from . import __version__
@@ -179,6 +180,27 @@ def _resolve_default_baseline_path(target: Path) -> Path | None:
     return None
 
 
+def _validate_destinations(args: argparse.Namespace, baseline: Path | None) -> None:
+    outputs = {
+        "--output": args.output,
+        "--write-baseline": args.write_baseline,
+        "--prune-baseline": args.prune_baseline,
+        "--update-baseline": args.update_baseline,
+    }
+    pairs = list(combinations(outputs.items(), 2))
+    # Baseline maintenance can be in-place, but a report is not a baseline.
+    pairs.append((("--output", args.output), ("input baseline", baseline)))
+    for (left, a), (right, b) in pairs:
+        if a is None or b is None:
+            continue
+        try:
+            same = a.samefile(b)
+        except FileNotFoundError:
+            same = a.resolve() == b.resolve()
+        if same:
+            raise ValueError(f"{left} and {right} must use different files")
+
+
 def _run_scan(args: argparse.Namespace) -> int:
     target = Path(args.path)
     if not target.exists():
@@ -197,6 +219,12 @@ def _run_scan(args: argparse.Namespace) -> int:
         return 2
     if args.changed_paths and not args.changed_files:
         print("changed file paths require --changed-files", file=sys.stderr)
+        return 2
+
+    try:
+        _validate_destinations(args, baseline_path)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"Invalid scan destinations: {exc}", file=sys.stderr)
         return 2
 
     if baseline_path is not None:

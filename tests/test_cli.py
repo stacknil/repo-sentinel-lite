@@ -1149,6 +1149,56 @@ def test_baseline_audit_rejects_unknown_allowlist_key(
     assert str(tmp_path) not in captured.err
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("--write-baseline", "--output"),
+        ("--prune-baseline", "--output"),
+        ("--update-baseline", "--output"),
+        ("--write-baseline", "--update-baseline"),
+    ],
+)
+def test_scan_rejects_shared_destination_before_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], first: str, second: str
+) -> None:
+    baseline = tmp_path / "base.json"
+    assert main(["scan", "--write-baseline", str(baseline), str(tmp_path)]) == 0
+    capsys.readouterr()
+    dest = tmp_path / "result"
+    args = ["scan", "--baseline", str(baseline), "--format", "text"]
+
+    assert main([*args, first, str(dest), second, str(dest), str(tmp_path)]) == 2
+    captured = capsys.readouterr()
+    assert first in captured.err and second in captured.err
+    assert captured.out == ""
+    assert not dest.exists()
+
+
+def test_scan_preserves_default_baseline_when_output_aliases_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline = tmp_path / ".reposentinel-baseline.json"
+    assert main(["scan", "--write-baseline", str(baseline), str(tmp_path)]) == 0
+    original = baseline.read_bytes()
+    alias = tmp_path / "report.txt"
+    alias.hardlink_to(baseline)
+    capsys.readouterr()
+
+    assert main(["scan", "--output", str(alias), str(tmp_path)]) == 2
+    assert "--output" in capsys.readouterr().err
+    assert baseline.read_bytes() == original
+
+
+def test_scan_allows_in_place_refresh_with_separate_report(tmp_path: Path) -> None:
+    baseline = str(tmp_path / "base.json")
+    output = tmp_path / "report.json"
+    assert main(["scan", "--write-baseline", baseline, str(tmp_path)]) == 0
+    args = ["scan", "--baseline", baseline, "--update-baseline", baseline]
+    assert main([*args, "--output", str(output), str(tmp_path)]) == 0
+    assert output.is_file()
+    assert main(["baseline", "audit", "--baseline", baseline, str(tmp_path)]) == 0
+
+
 def test_scan_command_rejects_unwritable_output_path(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
