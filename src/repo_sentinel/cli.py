@@ -189,7 +189,10 @@ def _validate_destinations(args: argparse.Namespace, baseline: Path | None) -> N
     }
     pairs = list(combinations(outputs.items(), 2))
     # Baseline maintenance can be in-place, but a report is not a baseline.
-    pairs.append((("--output", args.output), ("input baseline", baseline)))
+    default = Path(args.path) / DEFAULT_BASELINE_FILENAME
+    pairs.append((("--output", args.output), ("default baseline", default)))
+    if baseline != default:
+        pairs.append((("--output", args.output), ("input baseline", baseline)))
     for (left, a), (right, b) in pairs:
         if a is None or b is None:
             continue

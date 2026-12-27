@@ -1174,6 +1174,37 @@ def test_scan_rejects_shared_destination_before_writing(
     assert not dest.exists()
 
 
+@pytest.mark.parametrize("mode", ["disabled", "alternate", "absent"])
+def test_scan_reserves_default_baseline_even_when_not_loaded(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mode: str
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    default = root / ".reposentinel-baseline.json"
+    options = []
+    if mode != "absent":
+        assert main(["scan", "--write-baseline", str(default), str(root)]) == 0
+        original = default.read_bytes()
+        if mode == "alternate":
+            alternate = tmp_path / "alternate.json"
+            alternate.write_bytes(original)
+            options = ["--baseline", str(alternate)]
+        else:
+            options = ["--no-default-baseline"]
+    capsys.readouterr()
+
+    args = ["scan", *options, "--format", "text", "--output", str(default)]
+    assert main([*args, str(root)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--output" in captured.err and "default baseline" in captured.err
+    if mode == "absent":
+        assert not default.exists()
+    else:
+        assert default.read_bytes() == original
+    assert main(["scan", str(root)]) == 0
+
+
 def test_scan_preserves_default_baseline_when_output_aliases_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1208,8 +1239,11 @@ def test_scan_rechecks_aliases_visible_only_after_creation(
         assert "findings" in json.loads(baseline.read_text(encoding="utf-8"))
 
 
-def test_scan_allows_in_place_refresh_with_separate_report(tmp_path: Path) -> None:
-    baseline = str(tmp_path / "base.json")
+@pytest.mark.parametrize("name", ["base.json", ".reposentinel-baseline.json"])
+def test_scan_allows_in_place_refresh_with_separate_report(
+    tmp_path: Path, name: str
+) -> None:
+    baseline = str(tmp_path / name)
     output = tmp_path / "report.json"
     assert main(["scan", "--write-baseline", baseline, str(tmp_path)]) == 0
     args = ["scan", "--baseline", baseline, "--update-baseline", baseline]
