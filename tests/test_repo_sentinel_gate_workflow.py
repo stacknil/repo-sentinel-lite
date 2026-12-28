@@ -198,6 +198,18 @@ def test_gate_distinguishes_failed_empty_and_nonempty_diffs(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Ubuntu Actions shell step")
+@pytest.mark.parametrize("source", [GATE, GUIDE])
+def test_changed_file_steps_scan_symlink_replaced_by_file(
+    tmp_path: Path, source: Path
+) -> None:
+    name = "example.pem"
+    # The helper changes the index only. The working tree still has the file.
+    regular, link = _commit_regular_to_symlink_change(tmp_path, name)
+    changed = _bash_step(tmp_path, source, SCAN, link, regular)
+    assert changed.returncode == 1 and name in changed.stdout, changed.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Ubuntu Actions shell step")
 def test_consumer_gate_on_first_and_subsequent_pushes(tmp_path: Path) -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     assert "github.event.pull_request.base.sha || github.event.before" in guide

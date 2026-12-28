@@ -144,7 +144,7 @@ jobs:
           fi
           paths=$(mktemp)
           trap 'rm -f -- "$paths"' EXIT
-          git diff --name-only --diff-filter=ACMR -z \
+          git diff --name-only --diff-filter=ACMRT --no-renames -z \
             "$BASE_SHA" "$HEAD_SHA" -- > "$paths"
           mapfile -d '' changed_files < "$paths"
           if ((${#changed_files[@]} == 0)); then
@@ -159,8 +159,9 @@ jobs:
             "${changed_files[@]}"
 ```
 
-Pull requests and pushes to an existing branch scan changed paths. The first
-push scans the checkout because there is no previous commit to compare.
+Pull requests and pushes to an existing branch scan changed paths, including
+files that replace symlinks. The first push scans the checkout because there
+is no previous commit to compare.
 If Git cannot read either revision, the step fails. Warnings and coverage
 skips are reported without blocking. Run `repo-sentinel baseline
 audit` in a separate non-blocking job when the consumer has a baseline. Add
