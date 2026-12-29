@@ -31,10 +31,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
-          mapfile -d '' policy_files < <(
-            git diff --name-only --diff-filter=ACMRTD --no-renames -z \
-              "$BASE_SHA" "$HEAD_SHA"
-          )
+          # Finish the diff before treating an empty path list as success.
+          paths=$(mktemp)
+          trap 'rm -f -- "$paths"' EXIT
+          git diff --name-only --diff-filter=ACMRTD --no-renames -z \
+            "$BASE_SHA" "$HEAD_SHA" -- > "$paths"
+          mapfile -d '' policy_files < "$paths"
           for path in "${policy_files[@]}"; do
             case "$path" in
               .reposentinel.toml|.reposentinel-baseline.json)
@@ -51,21 +53,22 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
-          mapfile -d '' changed_files < <(
-            git diff --name-only --diff-filter=ACMRT --no-renames -z \
-              "$BASE_SHA" "$HEAD_SHA"
-          )
+          scratch=$(mktemp -d)
+          trusted_baseline="$scratch/baseline"
+          cleanup() {
+            rm -f -- "$scratch/paths" "$trusted_baseline"
+            rmdir -- "$scratch"
+          }
+          trap cleanup EXIT
+
+          git diff --name-only --diff-filter=ACMRT --no-renames -z \
+            "$BASE_SHA" "$HEAD_SHA" -- > "$scratch/paths"
+          mapfile -d '' changed_files < "$scratch/paths"
           printf 'Changed files: %s\n' "${#changed_files[@]}"
           if ((${#changed_files[@]} == 0)); then
             echo "No changed files; the changed-file gate has nothing to scan."
             exit 0
           fi
-
-          trusted_baseline="$(mktemp)"
-          cleanup() {
-            rm -f "$trusted_baseline"
-          }
-          trap cleanup EXIT
 
           baseline_args=(--no-default-baseline)
           if git cat-file -e "${BASE_SHA}:.reposentinel-baseline.json" 2>/dev/null; then
