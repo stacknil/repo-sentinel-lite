@@ -1,125 +1,81 @@
-# Release SOP
+# GitHub releases for maintenance/0.8.x
 
-This project publishes GitHub prereleases to **TestPyPI** and stable GitHub
-releases to **PyPI** via GitHub Releases and Trusted Publishing. Keep this
-document aligned with the working release flow.
+This branch distributes stable 0.8.x builds through GitHub Releases only.
+Its [workflow](.github/workflows/release.yml) has read-only repository access
+and no registry jobs or OIDC permission. The [main workflow](https://github.com/stacknil/repo-sentinel-lite/blob/main/.github/workflows/release.yml)
+still publishes to package indexes. Never cut a maintenance tag from main
+or from an older checkout with the previous workflow.
 
-### Local preflight
+## Check the candidate
 
-Run from repo root:
+Use a fresh clone of `maintenance/0.8.x` after the release PR merges. Check
+the reviewed commit, passing CI and **Maintenance release** branch build.
+The branch build tests the packaging path without staging release files.
 
 ```bash
+python -m pip install -e ".[dev]" build twine
 python -m pytest -q
-ruff check .
+python -m ruff check .
 python -m build
-python -m twine check dist/*
+python -m twine check --strict dist/*
 ```
 
-### GitHub Release trigger flow
+Reproduce the upgrade from the previous wheel in a clean environment.
+Check the CLI, baseline audit and `sec-writeups-public` consumer gate.
+For 0.8.2, warn users to treat old 0.8.1 audit JSON as sensitive.
 
-1. Update the package version in both `pyproject.toml` and
-   `src/repo_sentinel/__init__.py` to `X.Y.Z`.
-   For a TestPyPI smoke prerelease, use `X.Y.ZrcN` in both files.
-2. Run the local preflight commands above.
-3. Commit the version bump and any release-note changes.
-4. Push the release-prep commit to `main`.
-5. Create the release tag locally from the updated `main`, then push the tag.
-   Use `vX.Y.ZrcN` instead for TestPyPI smoke prerelease tags:
+## Stage an approved tag
+
+Tagging and publishing require explicit approval. In Bash, set `REVIEWED_SHA`
+to the full approved merge commit. Keep the maintenance tip fixed through
+publication. The version in both package files must match the tag.
 
 ```bash
-git tag -a vX.Y.Z -m "vX.Y.Z"
-git push origin vX.Y.Z
+set -eu
+tag=v0.8.2
+sha=${REVIEWED_SHA:?}
+test "$(git rev-parse HEAD)" = "$sha"
+git fetch --no-tags origin refs/heads/maintenance/0.8.x
+test "$(git rev-parse FETCH_HEAD)" = "$sha"
+git tag -a "$tag" "$sha" -m "$tag"
+git push origin "refs/tags/$tag"
 ```
 
-6. Create and publish the GitHub Release from the pushed tag:
+Wait for the **tag push** run of **Maintenance release**. It checks the
+event, checkout, live tag (including annotated tags), maintenance tip and
+both versions. Only this run stages a wheel and source archive. A branch
+build or a published-release check cannot supply the artifact.
+
+## Publish on GitHub
+
+Set `RUN_ID` to the successful tag run and `NOTES` to the reviewed release
+notes file. Continue in the same shell. Stop on any mismatch or failed check.
 
 ```bash
-gh release create vX.Y.Z --verify-tag
+repo=stacknil/repo-sentinel-lite
+run=${RUN_ID:?}
+result=$(gh api "repos/$repo/actions/runs/$run" \
+  --jq '[.event,.head_branch,.head_sha,.path,.conclusion] | join("|")')
+test "$result" = "push|$tag|$sha|.github/workflows/release.yml|success"
+assets=$(mktemp -d)
+gh run download "$run" -R "$repo" -n "maintenance-$sha" -D "$assets"
+wheel="$assets/repo_sentinel_lite-${tag#v}-py3-none-any.whl"
+source="$assets/repo_sentinel_lite-${tag#v}.tar.gz"
+python -m twine check --strict "$wheel" "$source"
+for ref in refs/heads/maintenance/0.8.x "refs/tags/$tag"; do
+  git fetch --no-tags "https://github.com/$repo.git" "$ref"
+  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$sha"
+done
+gh release create "$tag" -R "$repo" --verify-tag --target "$sha" \
+  --title "$tag" --notes-file "${NOTES:?}" "$wheel" "$source"
 ```
 
-7. For a TestPyPI smoke prerelease, create the GitHub release as a prerelease:
+Confirm the published-release check, both assets and a clean installation
+from the downloaded wheel. The `published` event occurs after the release
+is public. If it fails, pause distribution and investigate. Do not move
+a published tag or rerun an older registry workflow.
 
-```bash
-gh release create vX.Y.ZrcN --verify-tag --prerelease
-```
-
-8. Publishing the release triggers `.github/workflows/release.yml`.
-9. The workflow verifies the tagged commit, package version, and GitHub Release
-   routing before building:
-   - the tag must point to a commit reachable from `origin/main`
-   - `vX.Y.ZrcN` tags must be GitHub prereleases and publish to TestPyPI
-   - `vX.Y.Z` tags must be stable GitHub releases and publish to PyPI
-10. The workflow builds distributions once, then:
-   - publishes GitHub prereleases to TestPyPI
-   - publishes stable GitHub releases to PyPI
-
-Stable production releases require the production PyPI Trusted Publisher
-configuration to match the workflow, repository, and `pypi` environment before
-the release is published.
-
-### v0.8 release gates
-
-Keep `main` frozen while release work is prepared on a review branch. Before
-publishing v0.8, run the full test and build preflight, an external clean-clone
-reproduction, and the consumer compatibility check against the
-`sec-writeups-public` checkout. The remote pull-request gate scans changed
-files first; changed-file errors block, warnings and coverage skips report,
-and baseline classification remains a separate non-blocking audit.
-
-`--verify-tag` keeps release creation from implicitly creating the tag on the
-server. That removes ambiguity about what commit the release actually points to.
-The release workflow also validates that the pushed tag matches the package
-version, the GitHub Release prerelease flag, and a commit already reachable
-from `origin/main` before it builds distributions.
-
-### TestPyPI Trusted Publisher values
-
-Configure the Trusted Publisher in TestPyPI with:
-
-- GitHub owner: `stacknil`
-- Repository name: `repo-sentinel-lite`
-- Workflow file: `.github/workflows/release.yml`
-- Environment name: `testpypi`
-- Project name: `repo-sentinel-lite`
-
-### Production PyPI Trusted Publisher values
-
-Configure the Trusted Publisher in PyPI with:
-
-- GitHub owner: `stacknil`
-- Repository name: `repo-sentinel-lite`
-- Workflow file: `.github/workflows/release.yml`
-- Environment name: `pypi`
-- Project name: `repo-sentinel-lite`
-
-If the production PyPI project or Trusted Publisher settings change, update
-this SOP in the same maintenance pass so the release path remains auditable.
-
-### Post-release verification
-
-1. Create a clean virtual environment.
-2. Install from the target index:
-
-For TestPyPI prereleases:
-
-```bash
-pip install --index-url https://test.pypi.org/simple/ --no-deps repo-sentinel-lite
-```
-
-For stable production releases:
-
-```bash
-pip install --no-deps repo-sentinel-lite
-```
-
-3. Verify entry points:
-
-```bash
-repo-sentinel --help
-python -m repo_sentinel --help
-```
-
-### SARIF fallback workflow
+## SARIF fallback workflow
 
 When GitHub code scanning is unavailable or not configured, use
 `.github/workflows/code-scanning.yml` as the fallback path.

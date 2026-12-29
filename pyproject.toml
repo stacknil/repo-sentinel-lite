@@ -33,6 +33,7 @@ Releases = "https://github.com/stacknil/repo-sentinel-lite/releases"
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
+    "PyYAML>=6.0.2",
     "ruff>=0.11.0",
 ]
 

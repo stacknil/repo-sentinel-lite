@@ -31,6 +31,10 @@ python -m pip install repo-sentinel-lite
 
 Requires Python 3.11 or newer.
 
+The 0.8.x maintenance branch prepares [GitHub-only releases](RELEASE.md).
+An install from PyPI can still return 0.8.1. Treat audit JSON from that
+version as sensitive.
+
 ## Usage
 
 More copy-pasteable CLI workflows are in
