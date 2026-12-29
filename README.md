@@ -98,6 +98,11 @@ Audit baseline drift without suppressing the classification output:
 repo-sentinel baseline audit --baseline baseline.json path/to/repo
 ```
 
+When sharing audit results, use the text summary unless you need individual
+findings. This checkout masks token values in JSON and keeps existing display
+markers when they match the recorded evidence. Paths and other metadata
+remain visible. Treat audit JSON from 0.8.1 as sensitive.
+
 If the scanned repository already contains `.reposentinel-baseline.json`,
 `repo-sentinel scan` applies it automatically.
 
