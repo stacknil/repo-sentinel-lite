@@ -10,7 +10,7 @@ from .baseline_matching import (
     coerce_baseline_finding,
     reconcile_baseline,
 )
-from .redaction import redact_baseline
+from .redaction import redact_audit, redact_baseline
 from .report import (
     baseline_finding_sort_key,
     baseline_finding_with_fingerprint,
@@ -187,9 +187,7 @@ def format_baseline_audit(
     audit: dict[str, object], *, output_format: str = "text"
 ) -> str:
     if output_format == "json":
-        return json.dumps(
-            redact_baseline(audit), indent=2, sort_keys=True
-        ) + "\n"
+        return json.dumps(redact_audit(audit), indent=2, sort_keys=True) + "\n"
 
     summary = audit.get("summary", {})
     if not isinstance(summary, dict):

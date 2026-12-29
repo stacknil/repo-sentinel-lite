@@ -98,6 +98,11 @@ Audit baseline drift without suppressing the classification output:
 repo-sentinel baseline audit --baseline baseline.json path/to/repo
 ```
 
+When sharing audit results, use the text summary unless you need individual
+findings. This checkout masks token values in JSON and keeps existing display
+markers when they match the recorded evidence. Paths and other metadata
+remain visible. Treat audit JSON from 0.8.1 as sensitive.
+
 The audit reports `rule_changed` when the same rule and evidence were reviewed
 under a different rule version. Suppression remains compatible, but the rule
 change requires an explicit re-review before refreshing the baseline.
