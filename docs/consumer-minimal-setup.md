@@ -135,13 +135,18 @@ jobs:
       - run: python -m pip install repo-sentinel-lite==0.8.1
       - name: Scan changed files
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
-          mapfile -d '' changed_files < <(
-            git diff --name-only --diff-filter=ACMR -z "$BASE_SHA" "$HEAD_SHA"
-          )
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BASE_SHA" =~ ^0{40}$ ]]; then
+            exec repo-sentinel scan --fail-on-severity error --format text .
+          fi
+          paths=$(mktemp)
+          trap 'rm -f -- "$paths"' EXIT
+          git diff --name-only --diff-filter=ACMRT --no-renames -z \
+            "$BASE_SHA" "$HEAD_SHA" -- > "$paths"
+          mapfile -d '' changed_files < "$paths"
           if ((${#changed_files[@]} == 0)); then
             exit 0
           fi
@@ -154,8 +159,11 @@ jobs:
             "${changed_files[@]}"
 ```
 
-This template keeps the remote gate focused on changed files. Warnings and
-coverage skips are reported without blocking; run `repo-sentinel baseline
+Pull requests and pushes to an existing branch scan changed paths, including
+files that replace symlinks. The first push scans the checkout because there
+is no previous commit to compare.
+If Git cannot read either revision, the step fails. Warnings and coverage
+skips are reported without blocking. Run `repo-sentinel baseline
 audit` in a separate non-blocking job when the consumer has a baseline. Add
 `.reposentinel.toml` only for consumer-specific generated paths, and keep
 source, configuration, sample inputs, and authored documentation in scope.
