@@ -14,6 +14,12 @@ repo-sentinel scan --format text .
 repo-sentinel scan --output reports/repo-sentinel.json .
 ```
 
+Keep report and baseline destinations separate. The scanner reserves the
+repository's `.reposentinel.toml` for configuration even when it does not exist.
+On Windows, choose ordinary file names without trailing dots, spaces, device
+names or file streams. Invalid destinations return exit code 2. You can still
+refresh a baseline in place with a separate report.
+
 High-entropy tokens are redacted by default in CLI output and generated
 baselines. To inspect full token values locally:
 

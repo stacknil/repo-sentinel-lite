@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from itertools import combinations
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .scanner import (
+    CONFIG_FILENAME,
     DEFAULT_BASELINE_FILENAME,
     apply_baseline,
     audit_baseline,
@@ -180,6 +182,22 @@ def _resolve_default_baseline_path(target: Path) -> Path | None:
     return None
 
 
+def _reserved_windows_destination(path: Path) -> bool:
+    if os.name != "nt":
+        return False
+    if hasattr(os.path, "isreserved"):
+        return os.path.isreserved(path)
+    # On Python 3.11 and 3.12, is_reserved() only checks the final device name.
+    for part in path.parts:
+        if part in (path.anchor, ".."):
+            continue
+        if part.endswith((" ", ".")) or Path(part).is_reserved():
+            return True
+        if any(char in '<>:"|?*' or ord(char) < 32 for char in part):
+            return True
+    return False
+
+
 def _validate_destinations(args: argparse.Namespace) -> None:
     outputs = {
         "--output": args.output,
@@ -188,6 +206,13 @@ def _validate_destinations(args: argparse.Namespace) -> None:
         "--update-baseline": args.update_baseline,
     }
     pairs = list(combinations(outputs.items(), 2))
+    config = Path(args.path) / CONFIG_FILENAME
+    for flag, path in outputs.items():
+        if path is None:
+            continue
+        if _reserved_windows_destination(path):
+            raise ValueError(f"{flag} uses a reserved Windows path")
+        pairs.append(((flag, path), (CONFIG_FILENAME, config)))
     # Baseline maintenance can be in-place, but a report is not a baseline.
     default = Path(args.path) / DEFAULT_BASELINE_FILENAME
     pairs.append((("--output", args.output), ("default baseline", default)))
@@ -225,7 +250,7 @@ def _run_scan(args: argparse.Namespace) -> int:
 
     try:
         _validate_destinations(args)
-    except (OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"Invalid scan destinations: {exc}", file=sys.stderr)
         return 2
 
