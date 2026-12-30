@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,50 +30,46 @@ def test_superseded_production_pypi_docs_do_not_use_current_go_live_phrasing() -
     assert stale_matches == []
 
 
-def test_release_workflow_and_sop_keep_publisher_targets_aligned() -> None:
-    release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
-        encoding="utf-8"
+def test_only_maintenance_builds_can_hand_off_distributions() -> None:
+    path = ROOT / ".github" / "workflows" / "release.yml"
+    workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["on"] == {
+        "push": {"branches": ["maintenance/0.8.x"], "tags": ["v0.8.*"]},
+        "release": {"types": ["published"]},
+    }
+    assert set(workflow["jobs"]) == {"build"}
+    job = workflow["jobs"]["build"]
+    assert "permissions" not in job and "environment" not in job
+    steps = job["steps"]
+    assert [s["uses"].split("@")[0] for s in steps if "uses" in s] == [
+        "actions/checkout",
+        "actions/setup-python",
+        "actions/upload-artifact",
+    ]
+    for step in steps:
+        if "uses" in step:
+            assert re.fullmatch(r"actions/[a-z-]+@[0-9a-f]{40}", step["uses"])
+    assert steps[0]["with"]["persist-credentials"] == "false"
+    verify, build = [s for s in steps if "run" in s]
+    assert verify["run"] == "python scripts/verify_maintenance_release.py"
+    assert "if" not in verify and "continue-on-error" not in verify
+    assert build["if"] == "github.event_name == 'push'"
+    assert build["run"].splitlines() == [
+        "python -m pip install build twine",
+        "python -m build",
+        "python -m twine check --strict dist/*",
+    ]
+    assert steps.index(verify) < steps.index(build) < len(steps) - 1
+    assert steps[-1]["if"] == (
+        "github.event_name == 'push' && github.ref_type == 'tag'"
     )
-    release_sop = (ROOT / "RELEASE.md").read_text(encoding="utf-8")
-
-    assert "before enabling releases" not in release_workflow
-
-    expected_values = (
-        "GitHub owner: `stacknil`",
-        "Repository name: `repo-sentinel-lite`",
-        "Workflow file: `.github/workflows/release.yml`",
-        "Environment name: `testpypi`",
-        "Environment name: `pypi`",
-        "Project name: `repo-sentinel-lite`",
-    )
-    for value in expected_values:
-        assert value in release_sop
-
-    workflow_values = (
-        "Environment name: testpypi",
-        "Environment name: pypi",
-        "TestPyPI project: repo-sentinel-lite",
-        "PyPI project: repo-sentinel-lite",
-        "name: testpypi",
-        "url: https://test.pypi.org/project/repo-sentinel-lite/",
-        "repository-url: https://test.pypi.org/legacy/",
-        "name: pypi",
-        "url: https://pypi.org/project/repo-sentinel-lite/",
-    )
-    for value in workflow_values:
-        assert value in release_workflow
-
-
-def test_release_version_check_uses_ast() -> None:
-    release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
-        encoding="utf-8"
-    )
-
-    assert "import ast" in release_workflow
-    assert "ast.parse(" in release_workflow
-    assert "__version__" in release_workflow
-    assert "spec_from_file_location" not in release_workflow
-    assert "exec_module(module)" not in release_workflow
+    artifact = steps[-1]["with"]
+    assert artifact["if-no-files-found"] == "error"
+    assert artifact["name"] == "maintenance-${{ github.sha }}"
+    assert artifact["path"].splitlines() == ["dist/*.whl", "dist/*.tar.gz"]
+    sop = (ROOT / "RELEASE.md").read_text(encoding="utf-8")
+    assert "maintenance/0.8.x" in sop and "--verify-tag" in sop
 
 
 def test_docs_do_not_include_profile_positioning_notes() -> None:
