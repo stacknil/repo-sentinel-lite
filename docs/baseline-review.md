@@ -30,9 +30,10 @@ it when detection behavior, severity, or remediation changes require a fresh
 security judgment. Changing metadata without a version bump cannot trigger a
 new review state automatically.
 
-When a baseline entry has a `fingerprint`, matching prefers that fingerprint.
-The line-independent content identity (`rule_id + path + token_sha256`) is
-also accepted, so a reviewed token remains suppressed after a line-only move.
+Matching reserves exact fingerprints first. A line-only move can use
+`rule_id + path + token_sha256` when one source and one destination remain.
+An extra copy stays visible. If several assignments are possible, all
+unresolved candidates stay visible and pruning retains none of them.
 Legacy entries without fingerprints still match by their historical finding
 identity, such as kind plus path, or kind plus file, line, token, and entropy
 for high-entropy findings.
@@ -46,6 +47,40 @@ repo-sentinel scan --baseline baseline.json .
 If `.reposentinel-baseline.json` exists in the scanned repository root,
 `repo-sentinel scan .` applies it automatically unless
 `--no-default-baseline` is passed.
+
+## Upgrading a 0.8.2 baseline
+
+The development CLI reads schema-v1 files from 0.8.2. A scan that used to pass
+can now block on repeated content. For example, if three of four reviewed
+occurrences move, the exact match on the unchanged line is reserved. The
+other three require review. A single move after three exact matches still
+passes.
+
+Run the offline regression with the development dependencies installed.
+
+```bash
+python -m pytest -q tests/test_baseline_upgrade.py
+```
+
+The test reconstructs the five-row baseline from synthetic input. It checks
+the entire canonical JSON against a snapshot from the
+[0.8.2 GitHub wheel](https://github.com/stacknil/repo-sentinel-lite/releases/tag/v0.8.2)
+after normalizing the generation time. A mismatch stops the test before it
+can reuse the file for scanning, auditing or pruning.
+
+For an independent installation check, supply the trusted wheel paths as
+`RELEASE_WHEEL` and `DEVELOPMENT_WHEEL`. The script creates a temporary
+virtual environment, installs with `--no-index --no-deps`, writes a baseline
+with 0.8.2 and upgrades to 0.9.0.dev0. It checks an extra copy and rolls back
+to 0.8.2 with the original baseline untouched.
+
+```bash
+python tests/validate_wheel_upgrade.py "$RELEASE_WHEEL" "$DEVELOPMENT_WHEEL"
+```
+
+Review the candidates against the previously approved source. Preserve the
+input file while comparing the old and new results. A full
+`--update-baseline` would include unrelated findings.
 
 ## What it does not prove
 
@@ -153,8 +188,8 @@ The audit output groups entries as:
 - `changed`: the same `rule_id`, path, and line remain, but the token hash
   changed
 - `stale`: a baseline entry no longer matches any current finding
-- `ambiguous`: a baseline entry points at the same rule and location but no
-  longer has a unique content or location match
+- `ambiguous`: multiple possible assignments prevent a reliable match
+  after stronger matches are reserved
 - `unmatched`: a current finding is not covered by the baseline
 
 The audit's content identity is `rule_id + path + token_sha256`; its location
