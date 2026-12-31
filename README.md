@@ -23,13 +23,25 @@ history.
 
 ## Install
 
-Install from production PyPI:
+Requires Python 3.11 or newer.
+
+Use [v0.8.2](https://github.com/stacknil/repo-sentinel-lite/releases/tag/v0.8.2) for the
+JSON baseline audit redaction fix. This patch is available only on GitHub.
+Existing baselines work without migration.
 
 ```bash
-python -m pip install repo-sentinel-lite
+python -m pip install --upgrade https://github.com/stacknil/repo-sentinel-lite/releases/download/v0.8.2/repo_sentinel_lite-0.8.2-py3-none-any.whl
+repo-sentinel --version
 ```
 
-Requires Python 3.11 or newer.
+<details>
+<summary>Install from production PyPI: previous release (0.8.1)</summary>
+
+`python -m pip install repo-sentinel-lite` still installs 0.8.1. Its JSON
+baseline audits can contain raw token values. Treat saved reports as sensitive
+and regenerate them with 0.8.2 before sharing.
+
+</details>
 
 ## Usage
 
