@@ -4,13 +4,20 @@ Use this when a repository only needs a small, auditable hygiene gate.
 
 ## Install
 
-Use Python 3.11 or newer:
+Use Python 3.11 or newer and the [v0.8.2 GitHub release](https://github.com/stacknil/repo-sentinel-lite/releases/tag/v0.8.2).
+PyPI still serves 0.8.1, which can expose token values in JSON baseline audits.
 
 ```bash
-python -m pip install repo-sentinel-lite
+python -m pip install --upgrade https://github.com/stacknil/repo-sentinel-lite/releases/download/v0.8.2/repo_sentinel_lite-0.8.2-py3-none-any.whl
+repo-sentinel --version
 ```
 
 ## Upgrade compatibility
+
+The 0.8.2 wheel accepts existing 0.8.1 baselines. Upgrade with the command
+above and keep the reviewed baseline in place.
+
+### Earlier PyPI upgrade from 0.7.1 to 0.8.1
 
 In a fresh Python 3.12 environment, production PyPI supplied 0.7.1 and 0.8.1. A consumer fixture with the three standard files and a synthetic `synthetic.pem` produced a suspicious-filename finding on 0.7.1. A reviewed baseline written there suppressed that finding after upgrading to 0.8.1. To repeat in a disposable repository, run the same commands before and after upgrading:
 
@@ -93,7 +100,7 @@ Pin the provider by release tag:
 ```yaml
 repos:
   - repo: https://github.com/stacknil/repo-sentinel-lite
-    rev: v0.8.1
+    rev: v0.8.2
     hooks:
       - id: repo-sentinel-error
 ```
@@ -132,7 +139,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: python -m pip install repo-sentinel-lite==0.8.1
+      - run: python -m pip install --upgrade https://github.com/stacknil/repo-sentinel-lite/releases/download/v0.8.2/repo_sentinel_lite-0.8.2-py3-none-any.whl
       - name: Scan changed files
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

@@ -25,9 +25,10 @@ def test_pre_commit_integration_guide_covers_adoption_workflow() -> None:
 
     for command in (
         "python -m pip install pre-commit",
-        "python -m pip install repo-sentinel-lite",
+        "python -m pip install --upgrade https://github.com/stacknil/"
+        "repo-sentinel-lite/releases/download/v0.8.2/repo_sentinel_lite-0.8.2-py3-none-any.whl",
         "repo: https://github.com/stacknil/repo-sentinel-lite",
-        "rev: v0.8.1",
+        "rev: v0.8.2",
         "id: repo-sentinel-error",
         "id: repo-sentinel-warning",
         "id: repo-sentinel-error-changed",

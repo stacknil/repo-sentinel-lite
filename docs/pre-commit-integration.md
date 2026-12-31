@@ -5,7 +5,7 @@ review, and reuse the same gate in CI when the repository needs a repeatable
 server-side check.
 
 The provider manifest is [`../.pre-commit-hooks.yaml`](../.pre-commit-hooks.yaml).
-It exposes two hooks:
+It exposes four hooks.
 
 - `repo-sentinel-error`: fails when unsuppressed `error` findings remain
 - `repo-sentinel-warning`: fails when unsuppressed `warning` or `error`
@@ -27,7 +27,7 @@ Install the CLI as well when you want to run scans directly while reviewing a
 baseline or debugging a finding:
 
 ```bash
-python -m pip install repo-sentinel-lite
+python -m pip install --upgrade https://github.com/stacknil/repo-sentinel-lite/releases/download/v0.8.2/repo_sentinel_lite-0.8.2-py3-none-any.whl
 ```
 
 Pre-commit installs the hook package from the pinned provider `rev`, so a
@@ -41,7 +41,7 @@ Add `.pre-commit-config.yaml` to the consumer repository:
 ```yaml
 repos:
   - repo: https://github.com/stacknil/repo-sentinel-lite
-    rev: v0.8.1
+    rev: v0.8.2
     hooks:
       - id: repo-sentinel-error
 ```
@@ -52,7 +52,7 @@ standard files as well as suspicious files and high-entropy findings:
 ```yaml
 repos:
   - repo: https://github.com/stacknil/repo-sentinel-lite
-    rev: v0.8.1
+    rev: v0.8.2
     hooks:
       - id: repo-sentinel-warning
 ```
@@ -70,7 +70,7 @@ Run the hook manually:
 pre-commit run repo-sentinel-error --hook-stage manual --all-files
 ```
 
-The provider hooks set `pass_filenames: false` and scan the repository root.
+The two full-scan hooks set `pass_filenames: false` and scan the repository root.
 Configure project-specific ignores in `.reposentinel.toml` rather than passing
 file lists from pre-commit:
 
@@ -84,7 +84,7 @@ changed-files hooks:
 ```yaml
 repos:
   - repo: https://github.com/stacknil/repo-sentinel-lite
-    rev: v0.8.1
+    rev: v0.8.2
     hooks:
       - id: repo-sentinel-error-changed
 ```
@@ -97,7 +97,7 @@ repo-sentinel scan --changed-files . src/app.py docs/example.md
 
 This mode scans only the listed files for file and token rules while still
 checking repository-level required files. The built-in provider keeps the
-root-scan behavior so existing consumers do not lose coverage by upgrading.
+root-scan behavior for the two original hooks.
 
 For a remote pull-request gate, use changed-files mode as the initial control
 plane. Block only changed-file error findings; report changed-file warnings
@@ -197,11 +197,10 @@ jobs:
       - run: pre-commit run repo-sentinel-error --hook-stage manual --all-files
 ```
 
-For simpler CI jobs that do not need pre-commit, install the package and run the
-same severity gate directly:
+For CI without pre-commit, [install the CLI](#install) and run the same
+severity gate directly.
 
 ```bash
-python -m pip install repo-sentinel-lite
 repo-sentinel scan --fail-on-severity error .
 ```
 
